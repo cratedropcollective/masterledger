@@ -3659,7 +3659,7 @@ function buildClientMessageText(name,includeHidden) {
     lines.push(`You have a REFUND of ${php(summary.net)} coming your way!`);
     lines.push('','To process this, please send us your preferred refund details (Bank Account, GCash number, or GCash QR) and we\'ll get it sent over.');
   }
-  else lines.push(`You have a remaining BALANCE of ${php(Math.abs(summary.net))} to settle upon pickup.`);
+  else lines.push(`You have a remaining BALANCE of ${php(Math.abs(summary.net))} to settle within 3 days of receiving this message to avoid forfeiture of your order.`);
   lines.push('','Thank you for your pre-order!');
   return lines.join('\n');
 }
