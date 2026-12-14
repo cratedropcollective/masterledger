@@ -579,7 +579,6 @@ body.fulfillment-mode #orderLedgerPanel #tabNav { display:none !important; }
 .ffchip .v{font-family:var(--fd);font-size:20px;font-weight:600;margin-top:2px}
 .ffchip .sub{font-size:10px;color:var(--text-f);margin-top:2px}
 .ffchip.w1{border-top:3px solid var(--accent)} .ffchip.w2{border-top:3px solid var(--amber)} .ffchip.left{border-top:3px solid var(--green)} .ffchip.un{border-top:3px solid var(--gold)}
-.ffbar{height:5px;background:var(--surf-3);border-radius:3px;margin-top:6px;overflow:hidden}.ffbar i{display:block;height:100%;background:var(--green)}
 .fftbl{width:100%;border-collapse:collapse}
 .fftbl th{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-d);padding:8px 12px;text-align:center;background:var(--surf-2)}
 .fftbl th.w1{box-shadow:inset 0 -3px 0 var(--accent)} .fftbl th.w2{box-shadow:inset 0 -3px 0 var(--amber)}
@@ -588,6 +587,28 @@ body.fulfillment-mode #orderLedgerPanel #tabNav { display:none !important; }
 .fftbl tr.done td{background:var(--green-s)} .fftbl tr.store td{background:var(--gold-s)} .fftbl tr.tot td{font-weight:700;background:var(--surf-2)}
 .ffw{display:inline-flex;align-items:center;gap:4px} .ffw.off{opacity:.35;pointer-events:none}
 .ffw .ci.num{width:52px;padding:4px 6px}
+.ffsubtabs .tab-count{width:auto;min-width:18px;padding:0 6px;border-radius:9px}
+.ffsubtabs .tab-btn.ready.active{color:var(--green);border-bottom-color:var(--green)} .ffsubtabs .tab-btn.ready .tab-count{background:var(--green-s);color:var(--green)}
+.ffsubtabs .tab-btn.bal.active{color:var(--red);border-bottom-color:var(--red)} .ffsubtabs .tab-btn.bal .tab-count{background:var(--red-s);color:var(--red)}
+.ffcard.ready{border-color:var(--green);box-shadow:0 0 0 1px var(--green),var(--shadow-card)} .ffcard.ready>.ffhead{background:var(--green-s)}
+.ffb.rdy{background:var(--green);color:#0b1f17;border-color:var(--green)}
+.ffclk{cursor:pointer;border-radius:6px;padding:2px 6px} .ffclk:hover{background:var(--surf-3)}
+.brk-stat.clk{cursor:pointer;transition:transform .12s} .brk-stat.clk:hover{transform:translateY(-2px)} .brk-stat.on{box-shadow:0 0 0 2px var(--accent)}
+/* ── FULFILLMENT: money (refund / balance) made loud ── */
+.ffcard.pre.due-refund{border-left:7px solid var(--green)} .ffcard.pre.due-balance{border-left:7px solid var(--red)}
+.ffmoney.refund{background:var(--green-s)} .ffmoney.balance{background:var(--red-s)}
+.ffdue{display:flex;flex-direction:column;gap:1px;padding:7px 16px 8px;border-radius:var(--r-s);border:2px solid var(--border);background:var(--surf);min-width:200px}
+.ffdue-l{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-d)}
+.ffdue-a{font-family:var(--fd);font-size:28px;font-weight:700;line-height:1.1;color:var(--text)}
+.ffdue.refund{border-color:var(--green);background:var(--green-s)} .ffdue.refund .ffdue-l,.ffdue.refund .ffdue-a{color:var(--green)}
+.ffdue.balance{border-color:var(--red);background:var(--red-s)} .ffdue.balance .ffdue-l,.ffdue.balance .ffdue-a{color:var(--red)}
+.ffdue.done{opacity:.75} .ffdue.done .ffdue-a{font-size:22px;text-decoration:line-through;text-decoration-thickness:2px}
+/* ── FULFILLMENT: add retail client — impossible to miss ── */
+.ff-addretail{background:#8b6cf6 !important;border-color:#8b6cf6 !important;color:#fff !important;font-weight:700;font-size:13px;padding:7px 14px !important;box-shadow:0 0 0 3px rgba(139,108,246,.25)}
+.ff-addretail:hover{filter:brightness(1.12)}
+.ffaddcard{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;padding:22px 16px;margin:16px 0;border:2px dashed rgba(139,108,246,.6);border-radius:var(--r);background:rgba(139,108,246,.06);color:#8b6cf6;font-family:var(--fd);font-size:16px;font-weight:700;cursor:pointer}
+.ffaddcard:hover{background:rgba(139,108,246,.14)} .ffaddcard small{font-size:11px;font-weight:500;color:var(--text-f)}
+#ffRetailForm{border:2px solid #8b6cf6;box-shadow:0 0 0 4px rgba(139,108,246,.18)}
 </style>
 </head>
 <body>
@@ -870,10 +891,6 @@ function dpPrice(order) {
   if(order.priceOverride!=null && order.priceOverride!=='') return Number(order.priceOverride)||0;
   return order.storeInventory?(Number(item.costPrice)||0):(Number(item.srp)||0);
 }
-function requiredDP(itemId,qty,isStore) {
-  const item=getItem(itemId); if(!item) return 0;
-  return (isStore?(Number(item.costPrice)||0):(Number(item.srp)||0))*0.30*(Number(qty)||0);
-}
 function orderFC(order) {
   const item=getItem(order.itemId); if(!item) return 0;
   return (Number(order.amountPaid)||0)-(Number(item.costPrice)||0)*0.30*(Number(order.qtyOrdered)||0);
@@ -955,7 +972,6 @@ function ffWaveQty(item,w){
   if(w===1) return w1; if(!item.splitShip) return 0;
   return hasO(item.splitQty2)?Math.max(0,Math.floor(Number(item.splitQty2)||0)):Math.max(0,base-w1);
 }
-function onHandQty(item){ return ffWaveQty(item,1)+(item.splitShip&&item.w2Arrived?ffWaveQty(item,2):0); }
 function ffStoreAlloc(item){
   if(item.storeTarget!=null&&item.storeTarget!=='') return Math.max(0,Math.floor(Number(item.storeTarget)||0));
   return state.orders.filter(o=>o.itemId===item.id&&o.storeInventory&&isOrderInScope(o)).reduce((x,o)=>x+allocQty(o),0);
@@ -1029,6 +1045,21 @@ function ffPersonDone(name){
   return ordersForClient(name).filter(isFulfillmentEligible).every(o=>shippedQtyOf(o)>=allocQty(o)) && state.items.every(it=>ffRetailFor(it,name).every(r=>rW(r,1)+rW(r,2)>=ffInt(r.qty)));
 }
 /* Everyone with something to prepare: pre-order clients (kind 'client') + walk-in retail buyers (kind 'retail'). Sort: default / A→Z / Z→A */
+/* Total units a person has to prepare (pre-order allocation + retail), honouring the item filter. */
+function ffPersonQty(p){
+  const only=ui.fulfillmentItemFilter!=='all'?ui.fulfillmentItemFilter:null; let q=0;
+  if(p.kind==='client') q+=ordersForClient(p.name).filter(o=>isFulfillmentEligible(o)&&(!only||o.itemId===only)).reduce((x,o)=>x+allocQty(o),0);
+  state.items.forEach(it=>{ if(itemStatus(it)!=='active'||(only&&it.id!==only)) return; q+=ffRetailFor(it,p.name).reduce((x,r)=>x+ffInt(r.qty),0); });
+  return q;
+}
+/* Money still pending for a person, by kind ('balance' = they owe us · 'refund' = we owe them). -1 = nothing pending of that kind → sinks to the bottom. */
+function ffPersonDue(p,kind){
+  if(p.kind!=='client') return -1;
+  const m=ffMoneyState(p.name); return (m.pending&&m.kind===kind)?m.amt:-1;
+}
+function ffPersonItemQty(p,it){
+  return (p.kind==='client'?ffCellOrders(p.name,it.id).reduce((x,o)=>x+allocQty(o),0):0)+ffRetailFor(it,p.name).reduce((x,r)=>x+ffInt(r.qty),0);
+}
 function ffPeople(){
   const out=[], seen=new Set();
   clientNames().forEach(n=>{ const k=ffKey(n); if(seen.has(k)) return;
@@ -1036,6 +1067,13 @@ function ffPeople(){
   state.items.forEach(it=>ffRetail(it).forEach(r=>{ const k=ffKey(r.buyerName||'Walk-in'); if(!seen.has(k)){ seen.add(k); out.push({name:String(r.buyerName||'Walk-in').trim(),kind:'retail'}); } }));
   const cmp=(a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base',numeric:true});
   if(ui.fulfillmentSort==='az') out.sort(cmp); else if(ui.fulfillmentSort==='za') out.sort((a,b)=>cmp(b,a));
+  else if(ui.fulfillmentSort==='qtyDesc'||ui.fulfillmentSort==='qtyAsc'){
+    const d=ui.fulfillmentSort==='qtyDesc'?-1:1, qm=new Map(out.map(p=>[p,ffPersonQty(p)]));
+    out.sort((a,b)=>d*(qm.get(a)-qm.get(b))||cmp(a,b));   /* ties fall back to A→Z */
+  } else if(ui.fulfillmentSort==='balDesc'||ui.fulfillmentSort==='refDesc'){
+    const k=ui.fulfillmentSort==='balDesc'?'balance':'refund', dm=new Map(out.map(p=>[p,ffPersonDue(p,k)]));
+    out.sort((a,b)=>(dm.get(b)-dm.get(a))||cmp(a,b));      /* biggest amount first; people with none pending go last, A→Z */
+  }
   return out;
 }
 function ffHas(p,it){ return (p.kind==='client'&&ffCellOrders(p.name,it.id).length>0)||ffRetailFor(it,p.name).length>0; }
@@ -1067,27 +1105,6 @@ function setClientLBCField(name,field,value) {
   if(!state.clientFulfillmentData[name]) state.clientFulfillmentData[name]={viaLBC:false,recipientName:name,contactNumber:'',address:''};
   state.clientFulfillmentData[name][field]=value;
 }
-/* Groups fulfillment-eligible (non-store) orders per client for the Fulfillment tab,
-   applying the active item/status filters to which ORDER ROWS show within a client,
-   while computing each client's overall progress and LBC-pending status from their
-   FULL unfiltered order set — so a status filter narrowing which rows are visible
-   never makes a client's shipped/total progress pill or LBC highlight look wrong. */
-function fulfillmentGroupedByClient() {
-  const names=clientNames().filter(name=>ordersForClient(name).some(isFulfillmentEligible));
-  const groups=names.map(name=>{
-    const orders=ordersForClient(name).filter(isFulfillmentEligible);
-    const lbcInfo=fulfillmentClientLBCInfo(name);
-    const totalUnits=orders.reduce((x,o)=>x+allocQty(o),0), shippedUnits=orders.reduce((x,o)=>x+shippedQtyOf(o),0);
-    const fullyShipped=shippedUnits>=totalUnits;
-    return {name,orders,lbcInfo,totalUnits,shippedUnits,fullyShipped,lbcPending:lbcInfo.viaLBC&&!fullyShipped,orderCount:orders.length};
-  });
-  let out=groups;
-  if(ui.fulfillmentStatusFilter==='pending') out=out.filter(g=>!g.fullyShipped);
-  else if(ui.fulfillmentStatusFilter==='shipped') out=out.filter(g=>g.fullyShipped);
-  if(ui.fulfillmentItemFilter!=='all') out=out.filter(g=>g.orders.some(o=>o.itemId===ui.fulfillmentItemFilter));
-  return ui.fulfillmentLbcOnly ? out.filter(g=>g.lbcPending) : out;
-}
-
 /* ── REFUND TRACKING ────────────────────────────────────────────────────
    Refund/Balance has always been a computed pill (see clientSummary/orderFin)
    but purely informational — nothing recorded whether a refund was actually
@@ -2923,7 +2940,7 @@ function ffOverview(ids){
       <td>${split?`<span class="mono">W1 <b>${P.cap1}</b> · W2 <b>${P.cap2}</b></span>${P.arrived?'':'<div class="ffhint">Wave 2 incoming</div>'}`:`<span class="mono"><b>${P.cap1}</b></span>`}</td>
       <td><span class="ffq">${P.leftOnHand}</span><div class="ffhint">of ${P.onHand} arrived</div></td>
       <td style="white-space:nowrap"><label class="store-check${split?' is-store':''}"><input type="checkbox" data-a="ff-split-toggle" data-id="${eid}" ${split?'checked':''}> ✂ Split</label>${split?` <label class="store-check${it.w2Arrived?' is-store':''}"><input type="checkbox" data-a="ff-w2-arrived" data-id="${eid}" ${it.w2Arrived?'checked':''}> 📦 Wave 2 arrived</label>`:''}</td></tr>`; }).join('');
-  return `<details class="ffcard" open><summary class="ffhead" style="cursor:pointer"><h4>📊 Stock overview <span class="ffhint">total allocation = clients + in-store</span></h4></summary>
+  return `<details class="ffcard"${ui.ffOverviewOpen?' open':''}><summary class="ffhead" style="cursor:pointer" data-a="ff-details-toggle" data-key="ffOverviewOpen"><h4>📊 Stock overview <span class="ffhint">per item: allocation, in-store, waves, on hand · split-shipment controls</span></h4></summary>
     <table class="fftbl"><thead><tr><th>Item</th><th>Total alloc.</th><th>Clients</th><th>In-store</th><th>Retail sold</th><th>🏪 Stays in store</th><th>Waves</th><th>On hand now</th><th>Shipping</th></tr></thead><tbody>${rows}
     <tr class="tot"><td>Total</td><td><span class="ffq">${t.al}</span></td><td><span class="ffq">${t.c}</span></td><td><span class="ffq">${t.s}</span></td><td><span class="ffq">${t.r}</span></td><td><span class="ffq">${t.k}</span></td><td></td><td><span class="ffq">${t.oh}</span></td><td></td></tr></tbody></table></details>`;
 }
@@ -2935,10 +2952,70 @@ function ffMoneyState(name){
   return {s,rd,kind,amt:kind==='refund'?(has(rd.actualAmount)?Number(rd.actualAmount):s.net):Math.abs(s.net),
     pending:kind==='refund'?rd.status!=='refunded':kind==='balance'?!rd.balancePaid:false};
 }
-function ffMoneyTotals(){
-  const t={refN:0,refAmt:0,balN:0,balAmt:0};
-  ffPeople().filter(p=>p.kind==='client').forEach(p=>{ const m=ffMoneyState(p.name); if(!m.pending) return; if(m.kind==='refund'){ t.refN++; t.refAmt+=m.amt; } else { t.balN++; t.balAmt+=m.amt; } });
+/* Every client with at least one real (non-store-stock) order — a name that only has in-store restock orders isn't a client who pays or gets refunded. */
+function ffRealClients(){ return clientNames().filter(n=>ordersForClient(n).some(o=>!o.storeInventory)); }
+/* Pending AND already-settled money. all=false → people shown on this tab; all=true → every client (incl. ones with no allocation, whose DP is a full refund). */
+function ffMoneyTotals(all){
+  const t={refN:0,refAmt:0,refDone:0,balN:0,balAmt:0,balDone:0};
+  const names=all?ffRealClients():ffPeople().filter(p=>p.kind==='client').map(p=>p.name);
+  names.forEach(n=>{ const m=ffMoneyState(n); if(m.kind==='settled') return;
+    if(m.kind==='refund'){ if(m.pending){ t.refN++; t.refAmt+=m.amt; } else t.refDone+=m.amt; }
+    else { if(m.pending){ t.balN++; t.balAmt+=m.amt; } else t.balDone+=Number(m.rd.balancePaidAmt||m.amt); } });
   return t;
+}
+/* CASHFLOW — reuses the app's own Money In & Out model (storeExposureData) so it can never disagree with the float panel.
+   B3 = cash after refunds are settled and the distributor is fully paid, BEFORE clients pay their balance; B4 = after they do.
+   Retail sales logged in Store Sales come on top (their stock cost is already inside B4). */
+function ffCash(){
+  const x=storeExposureData(), M=ffMoneyTotals(true); let retail=0;
+  state.sales.forEach(r=>{ const it=getItem(r.itemId); if(it&&itemStatus(it)==='active') retail+=saleLineTotal(r); });
+  return {x,M,retail,before:x.B3,settled:x.B4,total:x.B4+retail};
+}
+/* READY TO SHIP: a person with unshipped units whose money is settled. A pending BALANCE blocks shipping; a pending refund doesn't (they've paid in full).
+   Retail buyers have no balance to track here, so they count as ready. All helpers respect the item filter via ids. */
+function ffBlocked(p){ if(p.kind!=='client') return false; const m=ffMoneyState(p.name); return m.kind==='balance'&&m.pending; }
+function ffLeftUnits(p,ids){
+  let left=0;
+  ids.forEach(id=>{ const it=getItem(id); if(!it) return;
+    if(p.kind==='client') left+=ffCellOrders(p.name,id).reduce((x,o)=>x+Math.max(0,allocQty(o)-shippedQtyOf(o)),0);
+    ffRetailFor(it,p.name).forEach(x=>{ left+=Math.max(0,ffInt(x.qty)-Math.min(ffInt(x.qty),rW(x,1)+rW(x,2))); }); });
+  return left;
+}
+function ffReadyUnits(ids){
+  const r={ready:0,readyN:0,wait:0,waitN:0};
+  ffPeople().forEach(p=>{ const left=ffLeftUnits(p,ids); if(left<=0) return;
+    if(ffBlocked(p)){ r.wait+=left; r.waitN++; } else { r.ready+=left; r.readyN++; } });
+  return r;
+}
+function ffCopyList(kind){
+  const lines=[]; ffRealClients().forEach(n=>{ const m=ffMoneyState(n); if(m.pending&&m.kind===kind) lines.push({n,a:m.amt}); });
+  if(!lines.length){ toast(`No ${kind==='balance'?'balances':'refunds'} pending.`,'ok'); return; }
+  lines.sort((a,b)=>b.a-a.a);
+  const head=kind==='balance'?'Balances to collect':'Refunds to send', tot=lines.reduce((x,l)=>x+l.a,0);
+  copyTextToClipboard(`${head} (${lines.length}) — ${php(tot)}\n`+lines.map(l=>`${l.n} — ${php(l.a)}`).join('\n'))
+    .then(()=>toast(`${head} list copied.`,'ok')).catch(()=>toast('Could not copy to clipboard.','err'));
+}
+function ffCashCard(){
+  const C=ffCash(), x=C.x, M=C.M, sg=v=>(v<0?'−':'')+php(Math.abs(v));
+  const box=(cls,l,v,sub)=>`<div class="eq-box ${cls}"><div class="eq-label">${l}</div><div class="eq-val mono">${v}</div><div class="eq-sub">${sub}</div></div>`, op=t=>`<div class="eq-op">${t}</div>`;
+  let verdict;
+  if(C.before>=0) verdict=`✅ <strong>Already in the green</strong> — after refunds and paying the distributor you hold ${php(C.before)} before a single balance comes in.`;
+  else if(C.settled>=0) verdict=`🟡 <strong>${php(-C.before)} short until balances arrive</strong> — once every client pays their balance you finish <strong>${php(C.settled)}</strong> up.`;
+  else verdict=`🔴 <strong>Still ${php(-C.settled)} down in cash after every balance</strong>${x.hasStock?` — that’s your in-store stock (worth ~${php(x.V)} at SRP), not a loss`:''}.`;
+  if(C.retail>0.005) verdict+=` Retail sales logged add <strong>${php(C.retail)}</strong> → <strong>${sg(C.total)}</strong>.`;
+  const tr=(l,done,tot,pend)=>`<span>${l} <b>${php(done)}</b> of ${php(tot)}${pend?` <span class="td-dim">· ${pend} left</span>`:' <span class="pill pill-ok">all done</span>'}</span>`;
+  return `<div class="ffcard" style="border-color:${C.total>=0?'var(--green)':'var(--red)'}"><div class="ffhead"><h4>💰 Cashflow — are we in the green?<span class="ffhint">all active items · reuses the Money In &amp; Out model</span></h4>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="lt-btn" data-a="ff-copy-list" data-kind="balance" title="Copy everyone who still owes a balance, biggest first">📋 Copy balance list</button><button type="button" class="lt-btn" data-a="ff-copy-list" data-kind="refund" title="Copy everyone still owed a refund, biggest first">📋 Copy refund list</button></div></div>
+    <div style="padding:12px 16px"><div class="eq-chain">
+      ${box('','Before balances',sg(C.before),'DPs − refunds − distributor')}${op('+')}
+      ${box('eq-gold','Client balances',php(x.balances),`${php(M.balDone)} collected · ${php(M.balAmt)} pending`)}${op('=')}
+      ${box(C.settled>=0?'eq-pos':'eq-neg','Cash when settled',sg(C.settled),'everyone paid &amp; refunded')}${op('+')}
+      ${box('','Retail sales',php(C.retail),'logged in Store Sales')}${op('=')}
+      ${box(C.total>=0?'eq-total':'eq-neg','Cash incl. retail',sg(C.total),C.total>=0?'in the green':'down')}
+    </div><div class="eq-rule">${verdict}</div>
+    <div class="ffmoney" style="padding:8px 0 0;background:none;border:none">${tr('💵 Balances collected',M.balDone,M.balDone+M.balAmt,M.balAmt>0.005?php(M.balAmt):'')}${tr('💸 Refunds sent',M.refDone,M.refDone+M.refAmt,M.refAmt>0.005?php(M.refAmt):'')}</div>
+    ${x.cashNeed>0.005?`<div class="ffhint">Most cash you need on hand at once: <b>${php(x.cashNeed)}</b> (lowest point after step ${x.troughStep}).</div>`:''}
+    <details style="margin-top:8px"${ui.ffFlowOpen?' open':''}><summary data-a="ff-details-toggle" data-key="ffFlowOpen" style="cursor:pointer;font-size:12px;color:var(--text-d)">Step-by-step Money In &amp; Out</summary>${renderMoneyFlow(x)}</details></div></div>`;
 }
 function ffMoneyStrip(name,isC,retailTotal){
   const enc=esc(name), retail=retailTotal>0?`<span>🛍 Retail total <b>${php(retailTotal)}</b></span>`:'';
@@ -2946,20 +3023,23 @@ function ffMoneyStrip(name,isC,retailTotal){
   const m=ffMoneyState(name), s=m.s, rd=m.rd, conf=clientRefundConfirmed(name);
   const tag=conf?'<span class="brk-profit-tag confirmed">Confirmed</span>':'<span class="brk-profit-tag estimated">Estimated</span>';
   const fmtD=ts=>ts?new Date(ts).toLocaleDateString('en-PH',{month:'short',day:'numeric'}):'';
-  const okP=t=>`<span class="pill" style="background:var(--green-s);color:var(--green)">${t}</span>`;
+  const big=(cls,lab,amt,extra)=>`<div class="ffdue ${cls}"><span class="ffdue-l">${lab}</span><span class="ffdue-a">${amt}</span></div>${extra||''}`;
   let res='', act='';
-  if(m.kind==='settled') res='<span class="pill pill-ok">✓ Settled — nothing owed either way</span>';
+  if(m.kind==='settled') res=big('settled','✓ Settled',php(0),'<span class="ffhint" style="margin:0">nothing owed either way</span>');
   else if(m.kind==='refund'){
     const done=rd.status==='refunded';
-    res=done?okP(`✓ Refunded ${php(m.amt)}${rd.date?' · '+fmtD(rd.date):''}`):`<span class="pill pill-ref">💸 Refund due ${php(m.amt)}</span>${rd.status==='processing'?' <span class="pill pill-bal">processing</span>':''} ${tag}`;
+    res=done?big('refund done',`✓ Refunded${rd.date?' · '+fmtD(rd.date):''}`,php(m.amt))
+            :big('refund','💸 Refund due to client',php(m.amt),`${rd.status==='processing'?'<span class="pill pill-bal">processing</span> ':''}${tag}`);
     act=`<label class="store-check${done?' is-store':''}"><input type="checkbox" data-a="ff-refund-tick" data-client="${enc}" ${done?'checked':''}> ✓ Refunded</label>
       <select class="fi" style="width:118px" data-a="refund-method" data-client="${enc}" title="Refund method">${['','Cash','GCash','Bank','Store Credit'].map(x=>`<option value="${x}"${(rd.method||'')===x?' selected':''}>${x||'Method…'}</option>`).join('')}</select>`;
   } else {
     const done=!!rd.balancePaid, drift=done&&Math.abs(Number(rd.balancePaidAmt||0)-m.amt)>0.005;
-    res=done?okP(`✓ Balance paid ${php(Number(rd.balancePaidAmt||m.amt))}${rd.balanceDate?' · '+fmtD(rd.balanceDate):''}`)+(drift?` <span class="pill pill-bal" title="The ledger balance changed after you ticked this">⚠ balance is now ${php(m.amt)}</span>`:''):`<span class="pill pill-bal">💵 Balance due ${php(m.amt)} — ask client to pay</span> ${tag}`;
+    res=done?big('balance done',`✓ Balance paid${rd.balanceDate?' · '+fmtD(rd.balanceDate):''}`,php(Number(rd.balancePaidAmt||m.amt)),drift?`<span class="pill pill-bal" title="The ledger balance changed after you ticked this">⚠ balance is now ${php(m.amt)}</span>`:'')
+            :big('balance','💵 Balance to collect',php(m.amt),`<span class="ffhint" style="margin:0">ask client to pay</span> ${tag}`);
     act=`<label class="store-check${done?' is-store':''}"><input type="checkbox" data-a="ff-balance-tick" data-client="${enc}" ${done?'checked':''}> ✓ Balance paid</label>`;
   }
-  return `<div class="ffmoney"><span>Paid <b>${php(s.paid)}</b></span><span>Allocated goods <b>${php(s.val)}</b></span>${res}${retail}<span style="margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap">${act}</span></div>`;
+  const cls=m.kind==='settled'?'':(m.pending?m.kind:'');
+  return `<div class="ffmoney ${cls}">${res}<span>Paid <b>${php(s.paid)}</b></span><span>Allocated goods <b>${php(s.val)}</b></span>${retail}<span style="margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap">${act}</span></div>`;
 }
 function ffClientCards(ids,show){
   let out='', shown=0;
@@ -2971,7 +3051,8 @@ function ffClientCards(ids,show){
     its.forEach(it=>{ const r=ffPersonRows(p,it,anySplit,'client'); body+=r.html; qty+=r.qty; sh+=r.sh; });
     const done=qty>0&&sh>=qty, fi=isC?fulfillmentClientLBCInfo(p.name):null, hasR=its.some(it=>ffRetailFor(it,p.name).length), pend=isC&&fi.viaLBC&&!done, cols=anySplit?6:5;
     shown++;
-    out+=`<div class="ffcard ${isC?'pre':'retail'}"${pend?' style="box-shadow:inset 0 0 0 2px var(--gold)"':''}><div class="ffhead"><h4>${isC?'👤':'🛍'} ${esc(p.name)} ${isC?ffBadge.pre+(hasR?' '+ffBadge.add:''):ffBadge.ret+' <span class="ffhint">walk-in · not a pre-order client</span>'} ${done?ffOk('✓ Fully shipped'):`<span class="pill pill-bal">${sh}/${qty} shipped</span>`}</h4>
+    const mm=isC?ffMoneyState(p.name):null, dueCls=mm&&mm.pending?' due-'+mm.kind:'', rdy=qty-sh>0&&!(mm&&mm.kind==='balance'&&mm.pending);
+    out+=`<div class="ffcard ${isC?'pre':'retail'}${dueCls}${rdy?' ready':''}"${pend?' style="box-shadow:inset 0 0 0 2px var(--gold)"':''}><div class="ffhead"><h4>${isC?'👤':'🛍'} ${esc(p.name)} ${isC?ffBadge.pre+(hasR?' '+ffBadge.add:''):ffBadge.ret+' <span class="ffhint">walk-in · not a pre-order client</span>'} ${done?ffOk(`✓ Fully shipped · ${qty} unit${qty===1?'':'s'}`):`<span class="pill pill-bal" title="Units to prepare for ${enc}">📦 ${qty} unit${qty===1?'':'s'} · ${sh} shipped</span>`}${rdy?' <span class="ffb rdy" title="Nothing left to pay — pack it and ship">📮 READY TO SHIP</span>':''}</h4>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <button type="button" class="lt-btn" data-a="ff-client-all" data-w="1" data-client="${enc}" title="Mark every item's Wave 1 as shipped (capped by what's left in each pool)">✓ Ship all ${anySplit?'Wave 1':''}</button>
         ${anyW2?`<button type="button" class="lt-btn" data-a="ff-client-all" data-w="2" data-client="${enc}">✓ Ship all Wave 2</button>`:''}
@@ -2988,7 +3069,7 @@ function ffClientCards(ids,show){
 function ffStoreCard(ids,st){
   const its=ids.map(id=>getItem(id)).filter(it=>it&&(ffStoreAlloc(it)>0||ffRetailQty(it)>0)); if(!its.length) return '';
   const sdone=its.every(it=>{ const P=ffPool(it); return P.storeKeep<=0||ffStoreShip(it,1)+ffStoreShip(it,2)>=P.storeKeep; });
-  if(st==='refund'||st==='balance'||(st==='pending'&&sdone)||(st==='shipped'&&!sdone)) return '';
+  if(st==='refund'||st==='balance'||st==='ready'||(st==='pending'&&sdone)||(st==='shipped'&&!sdone)) return '';
   const anySplit=its.some(it=>it.splitShip); let a=0,r=0,k=0,sv=0;
   its.forEach(it=>{ const P=ffPool(it); a+=P.storeAlloc; r+=P.retailQty; k+=P.storeKeep; sv+=ffStoreShip(it,1)+ffStoreShip(it,2); });
   return `<div class="ffcard" style="border-color:var(--gold)"><div class="ffhead" style="background:var(--gold-s)"><h4>🏪 In-Store Stock <span class="pill pill-bal">${sv}/${k} on shelf</span> <span class="ffhint">${a} allocated · ${r} retail sold · <b>${k} stay in store</b></span></h4></div>
@@ -3000,9 +3081,9 @@ function ffRetailPanel(itemIds){
   clientNames().forEach(n=>{ if(!seen.has(ffKey(n))){ seen.add(ffKey(n)); buyers.push([n,'Pre-order client']); } });
   state.items.forEach(it=>ffRetail(it).forEach(r=>{ const b=r.buyerName||'Walk-in'; if(!seen.has(ffKey(b))){ seen.add(ffKey(b)); buyers.push([b,'Retail buyer']); } }));
   const sel=ui.ffRetailItem&&itemIds.includes(ui.ffRetailItem)?ui.ffRetailItem:(itemIds.find(id=>ffRetailAvail(getItem(id))>0)||itemIds[0]);
-  return `<div class="ffcard retail" id="ffRetailForm"><div class="ffhead" style="background:rgba(139,108,246,.12)"><h4>🛍 New retail sale <span class="ffhint">taken from in-store stock</span></h4><button type="button" class="lt-btn" data-a="ff-retail-close">✕ Close</button></div>
+  return `<div class="ffcard retail" id="ffRetailForm"><div class="ffhead" style="background:rgba(139,108,246,.12)"><h4>➕ Add retail client <span class="ffhint">type a new name, or pick an existing pre-order client to add to their order · units come from in-store stock</span></h4><button type="button" class="lt-btn" data-a="ff-retail-close">✕ Close</button></div>
     <div style="display:flex;gap:12px;flex-wrap:wrap;padding:14px 16px;align-items:flex-end">
-      <label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--text-d)">Buyer name<input id="ffrBuyer" class="fi" style="width:230px" list="ffrBuyers" value="${esc(ui.ffRetailBuyer||'')}" placeholder="New name, or pick a pre-order client" autocomplete="off"><datalist id="ffrBuyers">${buyers.map(([n,l])=>`<option value="${esc(n)}" label="${l}"></option>`).join('')}</datalist></label>
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--text-d)">Retail client name<input id="ffrBuyer" class="fi" style="width:230px" list="ffrBuyers" value="${esc(ui.ffRetailBuyer||'')}" placeholder="New name, or pick a pre-order client" autocomplete="off"><datalist id="ffrBuyers">${buyers.map(([n,l])=>`<option value="${esc(n)}" label="${l}"></option>`).join('')}</datalist></label>
       <label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--text-d)">Item<select id="ffrItem" class="fi" style="min-width:210px">${itemIds.map(id=>{ const it=getItem(id), av=Math.max(0,ffRetailAvail(it)); return `<option value="${esc(id)}"${id===sel?' selected':''}${av<=0?' disabled':''}>${esc(it.name)} — ${av} in store</option>`; }).join('')}</select></label>
       <label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--text-d)">Qty<input id="ffrQty" class="fi" type="number" min="1" value="1" style="width:80px"></label>
       <label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--text-d)">Price each (optional)<input id="ffrPrice" class="fi" type="number" min="0" step="0.01" placeholder="0.00" style="width:110px"></label>
@@ -3020,37 +3101,36 @@ function renderFulfillmentTab() {
   const nav=document.querySelector('.section-nav'), navH=nav?nav.offsetHeight:0; area.style.setProperty('--ffnav',navH+'px');
   const PS=ids.map(id=>ffPool(getItem(id))), sum=k=>PS.reduce((x,P)=>x+P[k],0);
   const T={alloc:sum('allocAll'),client:sum('clientAlloc'),store:sum('storeAlloc'),retail:sum('retailQty'),keep:sum('storeKeep'),out:sum('clientShipped')+sum('retailGiven'),owed:sum('clientAlloc')+sum('retailQty'),left:sum('leftOnHand'),onHand:sum('onHand')};
-  const tile=(l,v,sub,sty)=>`<div class="brk-stat"${sty?` style="${sty}"`:''}><span class="brk-stat-label">${l}</span><span class="brk-stat-val mono">${v}</span>${sub?`<span class="ffhint" style="margin:0">${sub}</span>`:''}</div>`;
+  const tile=(l,v,sub,o)=>{ o=o||{}; return `<div class="brk-stat${o.a?' clk':''}${o.on?' on':''}"${o.a?` data-a="${o.a}"${o.val?` data-val="${o.val}"`:''} title="${o.tip||''}"`:''}${o.sty?` style="${o.sty}"`:''}><span class="brk-stat-label">${l}</span><span class="brk-stat-val mono"${o.vsty?` style="${o.vsty}"`:''}>${v}</span>${sub?`<span class="ffhint" style="margin:0">${sub}</span>`:''}</div>`; };
   const show=p=>{ if(q&&!p.name.toLowerCase().includes(q)) return false; const d=ffPersonDone(p.name);
     if(st==='pending'&&d) return false; if(st==='shipped'&&!d) return false;
+    if(st==='ready'&&(ffLeftUnits(p,ids)<=0||ffBlocked(p))) return false;
     if(st==='refund'||st==='balance'){ if(p.kind!=='client') return false; const m=ffMoneyState(p.name); if(!m.pending||m.kind!==st) return false; }
     if(ui.fulfillmentLbcOnly&&!(p.kind==='client'&&fulfillmentClientLBCInfo(p.name).viaLBC&&!d)) return false; return true; };
-  const sf=[['all','All'],['pending','Not Fully Shipped'],['shipped','Fully Shipped'],['refund','💸 Refund Pending'],['balance','💵 Balance Pending']], M=ffMoneyTotals();
+  const M=ffMoneyTotals(), C=ffCash(), R=ffReadyUnits(ids);
+  const sf=[['all','All',null,''],['ready','📮 Ready to Ship',R.readyN,'ready'],['balance','💵 Balances to Collect',M.balN,'bal'],['pending','Not Fully Shipped',null,''],['shipped','Fully Shipped',null,'']];   /* Refund / Balance filters live on the money tiles below */
   let html=`<div class="brk-summary">
-    ${tile('Total Allocation',T.alloc,`clients ${T.client} + in-store ${T.store}`)}
-    ${tile('In-Store Stock',T.store,`${T.retail} retail sold from it`)}
-    ${tile('🏪 Stays In Store',T.keep,'after retail sales','border-color:var(--gold)')}
-    ${tile('Shipped / Handed Out',T.out,`of ${T.owed} owed to customers`)}
-    ${tile('Still To Ship',T.owed-T.out,'clients + retail buyers')}
-    ${tile('On Hand Now',T.left,`${T.onHand} arrived so far`)}
-    ${tile('💸 Refunds Pending',php(M.refAmt),`${M.refN} client${M.refN===1?'':'s'} to refund`,M.refN?'border-color:var(--green)':'')}
-    ${tile('💵 Balances To Collect',php(M.balAmt),`${M.balN} client${M.balN===1?'':'s'} to ask`,M.balN?'border-color:var(--red)':'')}
+    ${tile('💸 Refunds To Send',php(M.refAmt),`${M.refN} client${M.refN===1?'':'s'} pending · ${php(M.refDone)} sent`,{a:'ff-tile-filter',val:'refund',on:st==='refund',tip:'Click to show only clients owed a refund',sty:M.refN?'border-color:var(--green)':''})}
+    ${tile('💵 Balances To Collect',php(M.balAmt),`${M.balN} client${M.balN===1?'':'s'} pending · ${php(M.balDone)} collected`,{a:'ff-tile-filter',val:'balance',on:st==='balance',tip:'Click to show only clients who still owe a balance',sty:M.balN?'border-color:var(--red)':''})}
+    ${tile('🛍 Retail Sales',php(C.retail),`${T.retail} unit${T.retail===1?'':'s'} sold from in-store stock`)}
+    ${tile('💰 Cash When Settled',(C.total<0?'−':'')+php(Math.abs(C.total)),C.total>=0?'✅ in the green · click for breakdown':'🔴 down · click for breakdown',{a:'ff-cash-toggle',on:!!ui.ffCashOpen,tip:'Click to open the cashflow breakdown',sty:'border-color:var(--'+(C.total>=0?'green':'red')+')',vsty:'color:var(--'+(C.total>=0?'green':'red')+')'})}
   </div>
+  <div class="tab-nav ffsubtabs" style="margin-top:8px">${sf.map(([k,l,n,c])=>`<button type="button" class="tab-btn ${c}${st===k?' active':''}" data-a="fulfillment-filter-status" data-val="${k}">${l}${n!=null?`<span class="tab-count">${n}</span>`:''}</button>`).join('')}</div>
   <div class="ledger-toolbar" style="margin-top:6px"><div class="lt-left">
     ${[['client','👤 By Client'],['item','📦 By Item']].map(([k,l])=>`<button type="button" class="lt-btn${view===k?' active':''}" data-a="ff-view" data-val="${k}">${l}</button>`).join('')}<div class="lt-divider"></div>
-    ${sf.map(([k,l])=>`<button type="button" class="lt-btn${st===k?' active':''}" data-a="fulfillment-filter-status" data-val="${k}">${l}</button>`).join('')}<div class="lt-divider"></div>
     <button type="button" class="lt-btn${ui.fulfillmentLbcOnly?' active':''}" data-a="fulfillment-toggle-lbc-only">🚚 LBC Pending Only</button>
   </div><div class="lt-right">
     <input class="fi" style="max-width:160px" data-a="ff-client-search" value="${esc(ui.fulfillmentClientQuery||'')}" placeholder="Search name…">
-    <select class="fi" data-a="ff-sort" style="max-width:150px" title="Sort names"><option value="default"${!ui.fulfillmentSort||ui.fulfillmentSort==='default'?' selected':''}>Sort: Default</option><option value="az"${ui.fulfillmentSort==='az'?' selected':''}>Sort: A → Z</option><option value="za"${ui.fulfillmentSort==='za'?' selected':''}>Sort: Z → A</option></select>
+    <select class="fi" data-a="ff-sort" style="max-width:230px" title="Sort clients by name, units to prepare, or the amount still due"><option value="default"${!ui.fulfillmentSort||ui.fulfillmentSort==='default'?' selected':''}>Sort: Default</option><option value="az"${ui.fulfillmentSort==='az'?' selected':''}>Sort: A → Z</option><option value="za"${ui.fulfillmentSort==='za'?' selected':''}>Sort: Z → A</option><option value="qtyDesc"${ui.fulfillmentSort==='qtyDesc'?' selected':''}>Sort: Qty ↓ High → Low</option><option value="qtyAsc"${ui.fulfillmentSort==='qtyAsc'?' selected':''}>Sort: Qty ↑ Low → High</option><option value="balDesc"${ui.fulfillmentSort==='balDesc'?' selected':''}>Sort: 💵 Balance due ↓ (owes most)</option><option value="refDesc"${ui.fulfillmentSort==='refDesc'?' selected':''}>Sort: 💸 Refund due ↓ (we owe most)</option></select>
     <select class="fi" data-a="fulfillment-filter-item" style="max-width:200px"><option value="all">All Items</option>${itemIds.map(id=>`<option value="${esc(id)}"${ui.fulfillmentItemFilter===id?' selected':''}>${esc(getItem(id).name)}</option>`).join('')}</select>
-    <button type="button" class="lt-btn active" data-a="ff-retail-open">🛍 + Retail Sale</button></div></div>
+    <button type="button" class="lt-btn ff-addretail" data-a="ff-retail-open" title="Add a walk-in / retail client and log what they bought from in-store stock">➕ Add Retail Client</button></div></div>
+  ${ui.ffCashOpen?ffCashCard():''}
   ${ffRetailPanel(itemIds)}
-  <div class="ffstick" style="top:${navH}px"><span>🏪 Stays in store <b>${T.keep}</b></span><span>🛍 Retail sold <b>${T.retail}</b></span><span>📦 On hand now <b>${T.left}</b></span><span>⏳ Still to ship <b>${T.owed-T.out}</b></span><span class="ffhint" style="margin:0 0 0 auto">Qty = units to prepare</span></div>`;
+  <div class="ffstick" style="top:${navH}px"><span>🏪 Stays in store <b>${T.keep}</b></span><span>🛍 Retail sold <b>${T.retail}</b></span><span>📦 On hand now <b>${T.left}</b></span><span>⏳ Still to ship <b>${T.owed-T.out}</b> <span class="ffhint" style="margin:0">of ${T.owed}</span></span><span class="ffclk" data-a="ff-tile-filter" data-val="ready" title="Unshipped units for clients with no balance left to pay (and retail buyers) — click to show only them">📮 Ready to ship <b style="color:var(--green)">${R.ready}</b> <span class="ffhint" style="margin:0">${R.readyN} buyer${R.readyN===1?'':'s'}</span></span><span class="ffclk" data-a="ff-tile-filter" data-val="balance" title="Unshipped units held back because the client still owes a balance — click to show clients with balances">💵 Waiting on balance <b style="color:${R.wait?'var(--red)':'inherit'}">${R.wait}</b> <span class="ffhint" style="margin:0">${R.waitN} client${R.waitN===1?'':'s'}</span></span></div>`;
 
   if(view==='client'){
     const c=ffClientCards(ids,show), sc=(ui.fulfillmentLbcOnly||q)?'':ffStoreCard(ids,st);
-    area.innerHTML=html+ffOverview(ids)+(c.html||sc?c.html+sc:'<div class="empty"><div class="empty-ico">🔍</div><strong>No names match</strong><span>Try another filter or search.</span></div>');
+    area.innerHTML=html+ffOverview(ids)+(c.html||sc?c.html+sc:'<div class="empty"><div class="empty-ico">🔍</div><strong>No names match</strong><span>Try another filter or search.</span></div>')+`<button type="button" class="ffaddcard" data-a="ff-retail-open">➕ Add Retail Client<small>walk-in buyer or extra purchase — taken from in-store stock</small></button>`;
     return;
   }
   /* By Item: one card per item — pool chips, then every person (+ in-store row) for that item */
@@ -3067,9 +3147,10 @@ function renderFulfillmentTab() {
         ${split?`<label class="store-check${it.w2Arrived?' is-store':''}"><input type="checkbox" data-a="ff-w2-arrived" data-id="${eid}" ${it.w2Arrived?'checked':''}> 📦 Wave 2 arrived</label>`:''}</div></div>`;
     if(!collapsed){
       const people=ffPeople().filter(p=>show(p)&&ffHas(p,it));
+      if(ui.fulfillmentSort==='qtyDesc'||ui.fulfillmentSort==='qtyAsc'){ const d=ui.fulfillmentSort==='qtyDesc'?-1:1; people.sort((a,b)=>d*(ffPersonItemQty(a,it)-ffPersonItemQty(b,it))); }   /* stable: ties keep the A→Z order from ffPeople() */
       let body='', qty=0;
       people.forEach(p=>{ const r=ffPersonRows(p,it,split,'item'); body+=r.html; qty+=r.qty; });
-      const showStore=!ui.fulfillmentLbcOnly&&st!=='refund'&&st!=='balance'&&!q&&(P.storeAlloc>0||P.retailQty>0)&&!((st==='pending')&&P.storeKeep<=ffStoreShip(it,1)+ffStoreShip(it,2))&&!((st==='shipped')&&P.storeKeep>ffStoreShip(it,1)+ffStoreShip(it,2));
+      const showStore=!ui.fulfillmentLbcOnly&&st!=='refund'&&st!=='balance'&&st!=='ready'&&!q&&(P.storeAlloc>0||P.retailQty>0)&&!((st==='pending')&&P.storeKeep<=ffStoreShip(it,1)+ffStoreShip(it,2))&&!((st==='shipped')&&P.storeKeep>ffStoreShip(it,1)+ffStoreShip(it,2));
       if(showStore){ body+=ffStoreRow(it,split,'item'); qty+=P.storeKeep; }
       cards+=`<div class="ffchips">
         ${chip('','Total allocation',P.allocAll,`clients ${P.clientAlloc} + in-store ${P.storeAlloc}`)}
@@ -4214,6 +4295,10 @@ document.addEventListener('click',function(e){
     case 'download-all-receipts': generateAllReceipts(); break;
     case 'fulfillment-filter-status':
       ui.fulfillmentStatusFilter=btn.dataset.val; renderTabContent(); renderTabNav(); save(); break;
+    case 'ff-tile-filter': ui.fulfillmentStatusFilter=ui.fulfillmentStatusFilter===btn.dataset.val?'all':btn.dataset.val; renderTabContent(); renderTabNav(); save(); break;
+    case 'ff-cash-toggle': ui.ffCashOpen=!ui.ffCashOpen; renderTabContent(); break;
+    case 'ff-copy-list': ffCopyList(btn.dataset.kind); break;
+    case 'ff-details-toggle': { const d=btn.closest('details'); ui[btn.dataset.key]=!(d&&d.open); break; }   /* click fires before <details> flips, so store the opposite; no re-render so the native toggle just happens */
     case 'ff-view': ui.fulfillmentView=btn.dataset.val==='item'?'item':'client'; renderTabContent(); break;
     case 'ff-client-all': {
       const w=+btn.dataset.w, c=btn.dataset.client;
@@ -4222,7 +4307,7 @@ document.addEventListener('click',function(e){
       renderLedger(); save(); break; }
     case 'ff-retail-open': {
       ui.ffRetailOpen=true; if(btn.dataset.buyer!==undefined) ui.ffRetailBuyer=btn.dataset.buyer; if(btn.dataset.id) ui.ffRetailItem=btn.dataset.id;
-      renderTabContent(); const f=document.getElementById('ffRetailForm'); if(f) f.scrollIntoView({behavior:'smooth',block:'center'}); break; }
+      renderTabContent(); const f=document.getElementById('ffRetailForm'); if(f){ f.scrollIntoView({behavior:'smooth',block:'center'}); const bi=document.getElementById('ffrBuyer'), qi=document.getElementById('ffrQty'), t=(bi&&!bi.value)?bi:qi; if(t) t.focus({preventScroll:true}); } break; }
     case 'ff-retail-close': ui.ffRetailOpen=false; renderTabContent(); break;
     case 'ff-retail-add': {
       const b=document.getElementById('ffrBuyer'), i=document.getElementById('ffrItem'), q=document.getElementById('ffrQty'); if(!b||!i||!q) break;
@@ -4342,23 +4427,6 @@ document.addEventListener('change',function(e){
   if(a==='ff-store-wave'){ setStoreWave(el.dataset.id,+el.dataset.w,el.value); renderLedger(); save(); }
   if(a==='ff-wave'){ setCellWave(el.dataset.client,el.dataset.id,+el.dataset.w,el.value); renderLedger(); save(); }
   if(a==='ff-client-note'){ const o=ffCellOrders(el.dataset.client,el.dataset.id)[0]; if(o){ o.fulfillmentNote=el.value; save(); } }
-  if(a==='fulfillment-toggle-prepared'){
-    const order=state.orders.find(o=>o.id===el.dataset.id); if(!order) return;
-    order.prepared=el.checked;
-    renderLedger(); save();
-  }
-  if(a==='fulfillment-toggle-shipped'){
-    const order=state.orders.find(o=>o.id===el.dataset.id); if(!order) return;
-    order.shipped=el.checked;
-    order.shippedAt=el.checked?Date.now():null;
-    if(el.checked && !order.prepared) order.prepared=true;   /* can't ship what wasn't prepared */
-    renderLedger(); save();
-  }
-  if(a==='fulfillment-note'){
-    const order=state.orders.find(o=>o.id===el.dataset.id); if(!order) return;
-    order.fulfillmentNote=el.value;
-    save();   /* no re-render — avoids losing focus mid-edit */
-  }
   if(a==='fulfillment-filter-item'){
     ui.fulfillmentItemFilter=el.value; renderTabContent(); save();
   }
