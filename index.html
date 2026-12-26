@@ -1462,6 +1462,8 @@ function floatPoolData(x) {
    The distributor settles per ITEM (one net figure across every order), so a refund/balance is split back onto
    client / float-funded / own-pocket orders in proportion to each group's own surplus/shortfall. */
 function storeExposureData(aqOf, wholeFrac) {
+  const useActual=!aqOf;   /* What-If passes its own aqOf, so real distributor counts don't apply there */
+  let unassigned=0, over=0;
   aqOf=aqOf||allocQty;   /* pass a different allocation function to ask "what if allocation were X%?" */
   /* wholeFrac (0–1), What-If only: treat that share of client ORDERS as filled in full and the rest as zero (instead of an even slice on every order) */
   const act=state.orders.filter(o=>isOrderInScope(o) && getItem(o.itemId));
@@ -1505,6 +1507,11 @@ function storeExposureData(aqOf, wholeFrac) {
       const dp=o.storeInventory?(Number(o.amountPaid)||0):cost*0.30*(Number(o.qtyOrdered)||0);
       g[k]+=dp-cost*aqOf(o);
     });
+    if(useActual && item.actualAllocOverride){
+      const gap=getActualAllocQty(item)-byItem[id].reduce((s,o)=>s+aqOf(o),0);
+      g.client-=cost*gap;   /* pay the distributor for its actual count, not just what's assigned to orders */
+      if(gap>0) unassigned+=gap; else over-=gap;
+    }
     const total=g.client+g.fund+g.pocket; let kf=0,kp=0,sf=0,sp=0;
     if(total>0.005){
       const pos=Math.max(0,g.client)+Math.max(0,g.fund)+Math.max(0,g.pocket);
@@ -1530,7 +1537,7 @@ function storeExposureData(aqOf, wholeFrac) {
   const bals=[B1,B2,B3,B4], trough=Math.min(...bals), troughStep=bals.indexOf(trough)+1;
   const cashNeed=Math.max(0,-trough);
   const hasFunded=act.some(o=>o.storeInventory&&o.fundedByFloat), hasStock=act.some(o=>o.storeInventory);
-  return {uOrd,uAlloc,P,P100,F,fNow,inHand,toCollect,Rg,balances,
+  return {unassigned,over,uOrd,uAlloc,P,P100,F,fNow,inHand,toCollect,Rg,balances,
           Cs:CsF+CsP,CsF,CsP,V:VF+VP,VF,VP,stockUnits:unitsF+unitsP,unitsF,unitsP,
           K:Kf,Kf,Kp,Kback:KbackF,KbackP,DRc,DRtot,SM:SMf,SMf,SMp,SMc,SMtot,
           Dc,paidC,B1,B2,B3,B4,trough,troughStep,cashNeed,outOfPocket:cashNeed,
@@ -1555,6 +1562,10 @@ function itemSettlementData(item) {
   const orders = itemOrders(item.id);
   let qtyOrdered = 0, qtyAlloc = 0;
   orders.forEach(o => { qtyOrdered += Number(o.qtyOrdered)||0; qtyAlloc += allocQty(o); });
+  /* The distributor bills what it ACTUALLY allocated. Per-order shares are floored one by one, so they can
+     add up to less than that count; the gap is stock not yet assigned to any order. */
+  const qtyAssigned = qtyAlloc;
+  if (item.actualAllocOverride) qtyAlloc = getActualAllocQty(item);
   const cost = Number(item.costPrice)||0;
   const dpSentToDistributor = cost*0.30*qtyOrdered;   // actual 30% DP money remitted, based on qty ordered
   const costOfAllocated = cost*qtyAlloc;               // FULL cost owed for what's actually being delivered
@@ -1567,7 +1578,7 @@ function itemSettlementData(item) {
   });
   const clientDiff = clientPaid - clientValueAlloc;    // + = you owe clients, - = clients owe you
 
-  return { item, orderCount: orders.length, qtyOrdered, qtyAlloc, dpSentToDistributor, costOfAllocated, distributorDiff, clientPaid, clientValueAlloc, clientDiff };
+  return { item, orderCount: orders.length, qtyOrdered, qtyAlloc, qtyAssigned, dpSentToDistributor, costOfAllocated, distributorDiff, clientPaid, clientValueAlloc, clientDiff };
 }
 
 function allItemSettlements() {
@@ -1711,7 +1722,7 @@ function renderMoneyFlow(x) {
     :`Your cash never dips below zero — the float covers every step, and ${finish}.`;
   return `<div class="fcb-section-head">Money In &amp; Out<span class="fcb-section-sub">Most of the money moving through is clients’ or the distributor’s — only the last balance is yours</span></div>
   <div class="tbl-wrap"><table class="item-tbl mf-tbl"><thead><tr><th>Step</th><th class="r">Money in</th><th class="r">Money out</th><th class="r">Cash balance after</th><th style="width:22%"></th></tr></thead><tbody>${rows}</tbody></table></div>
-  <div class="eq-rule">${callout}</div>`;
+  <div class="eq-rule">${callout}</div>${x.unassigned?`<div class="eq-rule"><strong>${x.unassigned} allocated unit${x.unassigned===1?' is':'s are'} not assigned to any order yet.</strong> Their cost is counted above, but no client payment for them is. Assign them (raffle or per-order override) to update these figures.</div>`:''}${x.over?`<div class="eq-rule"><strong>Orders are assigned ${x.over} more unit${x.over===1?'':'s'} than the distributor’s count.</strong> Check your per-order overrides.</div>`:''}`;
 }
 const SCENARIO_PCTS=[100,75,50,30,20,10,5];
 function renderScenarioTable(cur) {
@@ -1805,7 +1816,7 @@ function renderFloatBreakdown() {
       rows+=`<tr>
         <td class="td-bold">${esc(r.item.name)}</td>
         <td class="td-r mono">${r.qtyOrdered}</td>
-        <td class="td-r mono">${r.qtyAlloc}</td>
+        <td class="td-r mono">${r.qtyAlloc}${r.qtyAlloc!==r.qtyAssigned?`<div class="td-dim" style="font-size:10.5px">${r.qtyAssigned} assigned · ${r.qtyAlloc>r.qtyAssigned?(r.qtyAlloc-r.qtyAssigned)+' unassigned':(r.qtyAssigned-r.qtyAlloc)+' over'}</div>`:''}</td>
         <td class="td-r">${pill(r.distributorDiff,'Distributor Owes You','You Owe Distributor',true)}</td>
         <td class="td-r">${pill(r.clientDiff,'You Owe Clients','Clients Owe You',false)}</td>
       </tr>`;
