@@ -1463,7 +1463,7 @@ function floatPoolData(x) {
    client / float-funded / own-pocket orders in proportion to each group's own surplus/shortfall. */
 function storeExposureData(aqOf, wholeFrac) {
   const useActual=!aqOf;   /* What-If passes its own aqOf, so real distributor counts don't apply there */
-  let unassigned=0, over=0;
+  let unassigned=0, over=0, unCost=0, unV=0;
   aqOf=aqOf||allocQty;   /* pass a different allocation function to ask "what if allocation were X%?" */
   /* wholeFrac (0–1), What-If only: treat that share of client ORDERS as filled in full and the rest as zero (instead of an even slice on every order) */
   const act=state.orders.filter(o=>isOrderInScope(o) && getItem(o.itemId));
@@ -1509,6 +1509,7 @@ function storeExposureData(aqOf, wholeFrac) {
     });
     if(useActual && item.actualAllocOverride){
       const gap=getActualAllocQty(item)-byItem[id].reduce((s,o)=>s+aqOf(o),0);
+      unCost+=cost*gap; unV+=(Number(item.srp)||0)*gap;
       g.client-=cost*gap;   /* pay the distributor for its actual count, not just what's assigned to orders */
       if(gap>0) unassigned+=gap; else over-=gap;
     }
@@ -1537,7 +1538,7 @@ function storeExposureData(aqOf, wholeFrac) {
   const bals=[B1,B2,B3,B4], trough=Math.min(...bals), troughStep=bals.indexOf(trough)+1;
   const cashNeed=Math.max(0,-trough);
   const hasFunded=act.some(o=>o.storeInventory&&o.fundedByFloat), hasStock=act.some(o=>o.storeInventory);
-  return {unassigned,over,uOrd,uAlloc,P,P100,F,fNow,inHand,toCollect,Rg,balances,
+  return {unCost,unV,unassigned,over,uOrd,uAlloc,P,P100,F,fNow,inHand,toCollect,Rg,balances,
           Cs:CsF+CsP,CsF,CsP,V:VF+VP,VF,VP,stockUnits:unitsF+unitsP,unitsF,unitsP,
           K:Kf,Kf,Kp,Kback:KbackF,KbackP,DRc,DRtot,SM:SMf,SMf,SMp,SMc,SMtot,
           Dc,paidC,B1,B2,B3,B4,trough,troughStep,cashNeed,outOfPocket:cashNeed,
@@ -1706,38 +1707,54 @@ function renderStockGlance(x) {
   h+=`<div class="fcb-section-head">Stock You Ordered<span class="fcb-section-sub">Product by product · 💰 paid with floating capital · 🏪 paid from your own pocket</span></div>`+renderStockTable(x);
   return h;
 }
-/* MONEY IN & OUT: three plain stages. The distributor is shown NET (refunds − balances still owed), and the client
-   refund is split into their DP returned by the distributor + the floating capital we've been holding for them. */
+/* MONEY IN & OUT: (1) step-by-step timeline, (2) where the floating capital goes, (3) what you end up with.
+   Cash at the end + stock at cost always equals pre-order profit. */
 function renderMoneyFlow(x) {
   if(x.paidC<=0.005&&!x.hasStock) return '';
   const sg=v=>(v<-0.005?'−':'')+php(Math.abs(v));
-  const signed=v=>(v<-0.005?'−':'+')+php(Math.abs(v));
-  const row=(label,v,cls,note)=>`<tr class="mf-main"><td>${label}${note?`<div class="td-dim" style="font-size:11px;font-weight:400">${note}</div>`:''}</td><td class="td-r mono ${cls!=null?cls:(v<-0.005?'kpi-neg':'kpi-pos')}">${signed(v)}</td></tr>`;
-  const total=(label,v)=>`<tr class="fcb-totals-row"><td class="td-bold">${label}</td><td class="td-r mono td-bold ${v<-0.005?'kpi-neg':''}">${sg(v)}</td></tr>`;
-  const sub=(label,v)=>`<tr class="mf-sub"><td>${label}</td><td class="td-r mono">${sg(v)}</td></tr>`;
-  const table=(title,rows)=>`<div class="tbl-wrap" style="margin-bottom:12px"><table class="item-tbl mf-tbl"><thead><tr><th>${title}</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-  const dist=x.DRtot-x.SMtot;                              /* net position with the distributor */
-  const floatBack=Math.max(0,x.F-x.fNow);                  /* same figure as "Goes back to clients" */
-  const theirDP=x.Rg-floatBack, other=dist-theirDP;
-  let h=`<div class="fcb-section-head">Money In &amp; Out<span class="fcb-section-sub">Active items · at the current allocation</span></div>`;
-  h+=table('1 · Before allocation',
-     row('Clients paid you their DPs',x.paidC)
-    +row('You paid the distributor its DPs',-(x.Dc+x.Kf+x.Kp),null,x.hasStock?'includes '+php(x.Kf+x.Kp)+' for your own store stock':'')
-    +total('Cash you are holding',x.B1));
-  if(x.Rg>0.005){
-    h+=table('2 · Why your refunds are bigger than the distributor’s',
-       (theirDP>=-0.005?sub('Clients’ DPs that the distributor returns to you',theirDP)+sub('<strong>Floating capital going back to clients</strong> (you have been holding it, it was never your profit)',floatBack):'')
-      +total('Total you refund clients',x.Rg));
+  const bals=[x.B1,x.B2,x.B3,x.B4], maxAbs=Math.max(1,...bals.map(Math.abs));
+  const bar=b=>`<div class="mf-bar"><div class="mf-fill ${b>=0?'pos':'neg'}" style="width:${(Math.abs(b)/maxAbs*100).toFixed(1)}%"></div></div>`;
+  const main=(n,title,inn,out,b)=>`<tr class="mf-main"><td><span class="mf-n">${n}</span>${title}</td><td class="td-r mono kpi-pos">${inn>0.005?'+'+php(inn):'—'}</td><td class="td-r mono kpi-neg">${out>0.005?'−'+php(out):'—'}</td><td class="td-r mono td-bold ${b<-0.005?'kpi-neg':''}">${sg(b)}</td><td>${bar(b)}</td></tr>`;
+  const sub=(label,inn,out)=>(Math.abs(inn)>0.005||Math.abs(out)>0.005)?`<tr class="mf-sub"><td>${label}</td><td class="td-r mono">${Math.abs(inn)>0.005?sg(inn):''}</td><td class="td-r mono">${Math.abs(out)>0.005?sg(out):''}</td><td></td><td></td></tr>`:'';
+  const note=t=>`<tr class="mf-sub"><td colspan="5">${t}</td></tr>`;
+  const head=(title,sm)=>`<div class="fcb-section-head">${title}<span class="fcb-section-sub">${sm}</span></div>`;
+  const table=(ths,rows)=>`<div class="tbl-wrap"><table class="item-tbl mf-tbl"><thead><tr>${ths}</tr></thead><tbody>${rows}</tbody></table></div>`;
+
+  const returned=Math.max(0,x.F-x.fNow), theirDP=x.Rg-returned, net=x.DRtot-x.SMtot;
+  let flow=main(1,'Clients pay DPs · you send DPs to the distributor',x.paidC,x.Dc+x.Kf+x.Kp,x.B1)
+    +sub('DP sent for client orders',0,x.Dc)+sub('DP for store stock, paid with floating capital',0,x.Kf)+sub('DP for store stock, paid from your own pocket',0,x.Kp)
+    +note(`Floating capital generated: ${php(x.paidC)} client DPs − ${php(x.Dc)} sent for their orders = <strong>${sg(x.paidC-x.Dc)}</strong>`)
+    +main(2,'Allocation is known: refunds',x.DRtot,x.Rg,x.B2)
+    +(theirDP>=-0.005?sub('Refund: clients’ DPs returned by the distributor',0,theirDP)+sub('<strong>Refund: floating capital going back to clients</strong>',0,returned):'')
+    +main(3,'Stock arrives: you pay the distributor’s balance',0,x.SMtot,x.B3)
+    +sub('for client orders',0,x.SMc)+sub('for store stock paid with floating capital',0,x.SMf)+sub('for store stock paid from your own pocket',0,x.SMp)
+    +note(`Distributor, steps 2 and 3 together: <strong>${net>=0?'gives you back '+php(net):'you pay '+php(-net)}</strong>`)
+    +main(4,'Clients pay their balance at pickup',x.balances,0,x.B4);
+  let h=head('Money In &amp; Out','Step by step · running cash balance · indented lines break down the step above')
+    +table('<th>Step</th><th class="r">Money in</th><th class="r">Money out</th><th class="r">Cash balance after</th><th style="width:18%"></th>',flow);
+  if(x.cashNeed>0.005) h+=`<div class="eq-rule"><strong>Lowest point: ${php(x.cashNeed)} short after step ${x.troughStep}.</strong> Have that much extra cash ready.</div>`;
+
+  const line=(cls,label,v,what)=>`<tr class="${cls}"><td>${label}</td><td class="td-r mono">${sg(v)}</td><td class="td-r mono td-dim">${x.F>0.005?Math.round(v/x.F*100)+'%':'—'}</td><td class="td-dim">${what}</td></tr>`;
+  if(x.F>0.005){
+    h+=head('Where the Floating Capital Goes','Client-order float only')
+      +table('<th>Floating capital</th><th class="r">Amount</th><th class="r">Share</th><th>What it is</th>',
+         line('mf-main','Total generated',x.F,'DPs clients paid, less what you sent the distributor for them')
+        +line('mf-main','Goes back to clients',returned,'Part of the refunds in step 2. Not yours')
+        +line('mf-main','Stays with you',x.fNow,'Profit already covered by clients’ DPs')
+        +(Math.abs(x.stuck)>0.005?line('mf-sub','Becomes store stock',x.stuck,'DP on stock paid with float, after any distributor refund'):'')
+        +(Math.abs(x.stuck)>0.005?line('mf-sub',x.floatAfter>=0?'Remains as cash':'Extra cash you add',x.floatAfter,x.floatAfter>=0?'Free to use':'Store stock DP is more than the float that stays with you'):''));
   }
-  h+=table(x.Rg>0.005?'3 · Settle up':'2 · Settle up',
-     row('Cash you are holding',x.B1,'')
-    +row(dist>=0?'Distributor gives back':'You pay the distributor',dist,null,x.SMtot>0.005&&x.DRtot>0.005?php(x.DRtot)+' refund − '+php(x.SMtot)+' balance you still owe them (due when stock arrives)':'')
-    +(x.Rg>0.005?row('You refund clients',-x.Rg,null,floatBack>0.005&&theirDP>=-0.005?'includes '+php(floatBack)+' floating capital':''):'')
-    +total(x.B3<-0.005?'Short until clients pay at pickup':'Cash after settling',x.B3)
-    +(x.balances>0.005?row('Clients pay their balance at pickup',x.balances):'')
-    +total('What you end up with',x.B4));
-  h+=`<div class="eq-rule">${x.Rg>dist+0.005?`You refund <strong>${php(x.Rg-dist)}</strong> more than you net from the distributor. <strong>That alone is not a loss</strong>: the difference is paid from cash you collected in step 1. `:''}${x.B4>=0?`After everything you finish with <strong>${php(x.B4)}</strong>.`:`You finish <strong>${php(-x.B4)}</strong> down in cash${x.hasStock?`, with store stock worth about ${php(x.V)} at SRP on hand`:''}.`}${x.cashNeed>0.005?` Have <strong>${php(x.cashNeed)}</strong> of extra cash ready, the most you will be short at any point.`:''}</div>`;
-  if(x.unassigned) h+=`<div class="eq-rule"><strong>${x.unassigned} allocated unit${x.unassigned===1?' is':'s are'} not assigned to any order yet.</strong> Their cost is counted above, but no client payment for them is. Assign them (raffle or per-order override) to update these figures.</div>`;
+
+  const gain=(label,cash,cost,value,cls)=>`<tr class="${cls||'mf-main'}"><td>${label}</td><td class="td-r mono ${cash!=null&&cash<-0.005?'kpi-neg':''}">${cash!=null?sg(cash):'—'}</td><td class="td-r mono">${cost!=null?sg(cost):'—'}</td><td class="td-r mono td-bold">${sg(value)}</td></tr>`;
+  const hasUn=Math.abs(x.unCost)>0.005;
+  h+=head('What You End Up With','After every refund and balance · cash plus product')
+    +table('<th>What you have</th><th class="r">Cash</th><th class="r">Product at cost</th><th class="r">Worth (cash + SRP)</th>',
+       gain('Cash',x.B4,null,x.B4)
+      +(x.hasStock?gain(`Store stock · ${x.stockUnits} units`,null,x.Cs,x.V):'')
+      +(hasUn?gain(`Units not yet assigned to clients · ${x.unassigned-x.over}`,null,x.unCost,x.unV):'')
+      +gain('Total',x.B4,x.Cs+x.unCost,x.B4+x.V+x.unV,'fcb-totals-row'));
+  h+=`<div class="eq-rule">Cash <strong>${sg(x.B4)}</strong> + product at cost <strong>${sg(x.Cs+x.unCost)}</strong> = your pre-order profit of <strong>${sg(x.P)}</strong>. Selling the product at SRP brings your total to <strong>${sg(x.B4+x.V+x.unV)}</strong>.${x.balances>0.005?` This assumes you collect the <strong>${php(x.balances)}</strong> in client balances.`:''}</div>`;
+  if(x.unassigned) h+=`<div class="eq-rule"><strong>${x.unassigned} allocated unit${x.unassigned===1?' is':'s are'} not assigned to any order yet.</strong> Assign them (raffle or per-order override) to update these figures.</div>`;
   if(x.over) h+=`<div class="eq-rule"><strong>Orders are assigned ${x.over} more unit${x.over===1?'':'s'} than the distributor’s count.</strong> Check your per-order overrides.</div>`;
   return h;
 }
