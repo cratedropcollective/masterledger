@@ -1717,15 +1717,48 @@ function renderMoneyFlow(x) {
   const two=(title,rows)=>table(`<th>${title}</th><th class="r">Amount</th>`,rows);
   const net=x.DRtot-x.SMtot, returned=Math.max(0,x.F-x.fNow);
 
-  let h=head('1 · Your Float','From client orders')
-    +two('Float',row('Clients paid you',x.paidC)+row('Less: DPs you send the distributor for their orders',-x.Dc)+row('Your float',x.paidC-x.Dc,'fcb-totals-row'));
-  h+=head('2 · Actual Distributor Refund','Once allocation is known · includes your store stock')
-    +two('Distributor',row('Expected refund from distributor',x.DRtot)+row('Less: expected balance to distributor',-x.SMtot)+row(net>=0?'Actual refund to you':'You pay the distributor',net,'fcb-totals-row'));
-  h+=head('3 · Where Your Float Goes','The three lines add up to your float')
-    +two('Float',row('Goes back to clients',returned)+row('Became store stock',x.stuck)
+  /* 1 · step table with a running cash balance */
+  const bals=[x.paidC,x.B1,x.B1+net,x.B3,x.B4], maxAbs=Math.max(1,...bals.map(Math.abs));
+  const bar=v=>`<div class="mf-bar"><div class="mf-fill ${v>=0?'pos':'neg'}" style="width:${(Math.abs(v)/maxAbs*100).toFixed(1)}%"></div></div>`;
+  const step=(n,title,v,bal)=>`<tr class="mf-main"><td><span class="mf-n">${n}</span>${title}</td><td class="td-r mono kpi-pos">${v>0.005?'+'+php(v):'—'}</td><td class="td-r mono kpi-neg">${v<-0.005?'−'+php(-v):'—'}</td><td class="td-r mono td-bold ${bal<-0.005?'kpi-neg':''}">${sg(bal)}</td><td>${bar(bal)}</td></tr>`;
+  const part=(label,v)=>Math.abs(v)>0.005?`<tr class="mf-sub"><td>${label}</td><td class="td-r mono">${v>0?sg(v):''}</td><td class="td-r mono">${v<0?sg(-v):''}</td><td></td><td></td></tr>`:'';
+  let h=head('Money In &amp; Out','Follow the money from top to bottom')
+    +table('<th>Step</th><th class="r">Money in</th><th class="r">Money out</th><th class="r">Cash on hand</th><th style="width:16%"></th>',
+       step(1,'Clients pay you DPs',x.paidC,x.paidC)
+      +step(2,'You pay the distributor DPs',-(x.Dc+x.Kf+x.Kp),x.B1)
+      +part('For client orders',-x.Dc)+part('For store stock (floating capital)',-x.Kf)+part('For store stock (your own pocket)',-x.Kp)
+      +step(3,'Actual distributor refund',net,x.B1+net)
+      +part('Expected refund',x.DRtot)+part('Less: expected balance',-x.SMtot)
+      +step(4,'You refund clients',-x.Rg,x.B3)
+      +part('Their DPs, returned by the distributor',-(x.Rg-returned))+part('Floating capital going back',-returned)
+      +step(5,'Clients pay their balances',x.balances,x.B4));
+
+  /* 2 · float */
+  h+=head('Where Your Float Goes',`Float = ${php(x.paidC)} client DPs − ${php(x.Dc)} distributor DPs for their orders`)
+    +two('Float',row('Goes back to clients',returned)+row('Became store stock (listed below)',x.stuck)
       +row(x.floatAfter>=0?'Your profit, in cash':'Short: store stock took more than your share of the float',x.floatAfter)
       +row('Your float',returned+x.stuck+x.floatAfter,'fcb-totals-row'));
-  if(x.toCollect>0.005) h+=`<div class="eq-rule"><strong>${php(x.toCollect)}</strong> more profit is not in the float. It arrives when clients pay their pickup balances.</div>`;
+
+  /* 3 · which products the store stock is */
+  const stock=x.stockItems.filter(d=>d.aq>0||Math.abs(d.K-d.Kback)>0.005);
+  if(stock.length){
+    const t={aq:0,f:0,p:0,SM:0,Cs:0,V:0};
+    const cells=(f,o,SM,Cs,V)=>`<td class="td-r mono">${f>0.005?php(f):'—'}</td><td class="td-r mono">${o>0.005?php(o):'—'}</td><td class="td-r mono">${SM>0.005?php(SM):'—'}</td><td class="td-r mono">${php(Cs)}</td><td class="td-r mono td-bold">${php(V)}</td>`;
+    let rows='';
+    stock.forEach(d=>{
+      const used=d.K-d.Kback, f=d.kind==='float'?used:0, o=d.kind==='float'?0:used;
+      t.aq+=d.aq; t.f+=f; t.p+=o; t.SM+=d.SM; t.Cs+=d.Cs; t.V+=d.V;
+      rows+=`<tr><td class="td-bold">${esc(d.item.name)}</td><td class="td-c mono">${d.aq}</td>${cells(f,o,d.SM,d.Cs,d.V)}</tr>`;
+    });
+    h+=head('Your Store Stock','The products your money turned into · “Float used” adds up to the store stock line above')
+      +table('<th>Product</th><th class="c">Units</th><th class="r">Float used</th><th class="r">Own pocket</th><th class="r">Balance on arrival</th><th class="r">Total cost</th><th class="r">Worth at SRP</th>',
+        rows+`<tr class="fcb-totals-row"><td>Total</td><td class="td-c mono">${t.aq}</td>${cells(t.f,t.p,t.SM,t.Cs,t.V)}</tr>`);
+  }
+
+  /* 4 · what to send and what to collect */
+  h+=head('Refunds and Balances','Totals across all clients, netted per client')
+    +two('Settle with clients',row('Total refunds to send to clients',x.Rg)+row('Total balances to collect from clients',x.balances));
+  if(x.unassigned) h+=`<div class="eq-rule"><strong>Before sending refunds:</strong> ${x.unassigned} allocated unit${x.unassigned===1?' is':'s are'} still unassigned, so these totals can change.</div>`;
   if(x.cashNeed>0.005) h+=`<div class="eq-rule">Have <strong>${php(x.cashNeed)}</strong> of extra cash ready. That is the most you will be short before client balances come in.</div>`;
 
   const gain=(label,cash,cost,value,cls)=>`<tr class="${cls||'mf-main'}"><td>${label}</td><td class="td-r mono ${cash!=null&&cash<-0.005?'kpi-neg':''}">${cash!=null?sg(cash):'—'}</td><td class="td-r mono">${cost!=null?sg(cost):'—'}</td><td class="td-r mono td-bold">${sg(value)}</td></tr>`;
