@@ -1571,14 +1571,18 @@ function itemSettlementData(item) {
   const costOfAllocated = cost*qtyAlloc;               // FULL cost owed for what's actually being delivered
   const distributorDiff = dpSentToDistributor - costOfAllocated;   // + = distributor refunds you, - = you owe the remaining balance
 
-  let clientPaid = 0, clientValueAlloc = 0;
+  let clientPaid = 0, clientValueAlloc = 0, floatBack = 0;
   orders.filter(o=>!o.storeInventory).forEach(o => {
     const f = orderFin(o);              // valueAlloc already uses dpPrice() = item.srp for non-store orders
     clientPaid += f.paid; clientValueAlloc += f.valueAlloc;
+    /* Float from this order (DP paid − distributor DP) minus the part that is now our profit.
+       Same rule as storeExposureData(), so the column total matches "Goes back to clients". */
+    const prof = f.aq*(dpPrice(o)-cost), share = f.valueAlloc>0.005 ? Math.min(1,f.paid/f.valueAlloc) : 0;
+    floatBack += (f.paid-cost*0.30*(Number(o.qtyOrdered)||0)) - (prof>0 ? prof*share : prof);
   });
   const clientDiff = clientPaid - clientValueAlloc;    // + = you owe clients, - = clients owe you
 
-  return { item, orderCount: orders.length, qtyOrdered, qtyAlloc, qtyAssigned, dpSentToDistributor, costOfAllocated, distributorDiff, clientPaid, clientValueAlloc, clientDiff };
+  return { item, orderCount: orders.length, qtyOrdered, qtyAlloc, qtyAssigned, dpSentToDistributor, costOfAllocated, distributorDiff, clientPaid, clientValueAlloc, clientDiff, floatBack };
 }
 
 function allItemSettlements() {
@@ -1589,8 +1593,9 @@ function allItemSettlements() {
      and a served item was already settled in an earlier round. */
   const totals = rows.filter(r=>r.inScope).reduce((t,r)=>({
     distributorDiff: t.distributorDiff+r.distributorDiff,
-    clientDiff: t.clientDiff+r.clientDiff
-  }), {distributorDiff:0, clientDiff:0});
+    clientDiff: t.clientDiff+r.clientDiff,
+    floatBack: t.floatBack+r.floatBack
+  }), {distributorDiff:0, clientDiff:0, floatBack:0});
   return { rows, totals };
 }
 function ensureValidTab() { if(ui.activeTab!=='clients'&&ui.activeTab!=='fulfillment'&&ui.activeTab!=='refunds'&&!getItem(ui.activeTab)) ui.activeTab='clients'; }
@@ -1784,7 +1789,7 @@ function renderFloatBreakdown() {
   }
 
   const settle=allItemSettlements();
-  html+=`<div class="fcb-section-head">Per-Item Settlement Projection<span class="fcb-section-sub">Distributor is always cost basis · Clients are always SRP basis · 🟢 money coming in · 🔴 money going out</span></div>`;
+  html+=`<div class="fcb-section-head">Per-Item Settlement Projection<span class="fcb-section-sub">Distributor is always cost basis · Clients are always SRP basis · 🟢 money coming in · 🔴 money going out · Float Going Back is client money, already part of the Clients figure</span></div>`;
 
   if(!settle.rows.length){
     html+=`<div class="empty"><div class="empty-ico">📊</div><strong>No orders yet</strong><span>Once items have orders, their allocation-based settlement projections will appear here.</span></div>`;
@@ -1809,7 +1814,7 @@ function renderFloatBreakdown() {
         <td class="td-bold">${esc(r.item.name)}${statusBadge(r.item)}</td>
         <td class="td-r mono">${r.qtyOrdered}</td>
         <td class="td-r mono">—</td>
-        <td class="td-r td-dim" colspan="2">Not counted in totals</td>
+        <td class="td-r td-dim" colspan="3">Not counted in totals</td>
       </tr>`;
         return;
       }
@@ -1819,15 +1824,17 @@ function renderFloatBreakdown() {
         <td class="td-r mono">${r.qtyAlloc}${r.qtyAlloc!==r.qtyAssigned?`<div class="td-dim" style="font-size:10.5px">${r.qtyAssigned} assigned · ${r.qtyAlloc>r.qtyAssigned?(r.qtyAlloc-r.qtyAssigned)+' unassigned':(r.qtyAssigned-r.qtyAlloc)+' over'}</div>`:''}</td>
         <td class="td-r">${pill(r.distributorDiff,'Distributor Owes You','You Owe Distributor',true)}</td>
         <td class="td-r">${pill(r.clientDiff,'You Owe Clients','Clients Owe You',false)}</td>
+        <td class="td-r mono ${r.floatBack>0.005?'kpi-neg':'td-dim'}">${r.floatBack>0.005?php(r.floatBack):'—'}</td>
       </tr>`;
     });
     html+=`<div class="tbl-wrap" style="margin-top:16px"><table class="item-tbl">
-      <thead><tr><th>Item</th><th class="r">Qty Ordered</th><th class="r">Qty Allocated</th><th class="r">Distributor (Cost)</th><th class="r">Clients (SRP)</th></tr></thead>
+      <thead><tr><th>Item</th><th class="r">Qty Ordered</th><th class="r">Qty Allocated</th><th class="r">Distributor (Cost)</th><th class="r">Clients (SRP)</th><th class="r" title="Floating capital that is not yours. It is already included in the Clients column, so do not add the two.">Float Going Back</th></tr></thead>
       <tbody>${rows}</tbody>
       <tfoot><tr class="fcb-totals-row">
         <td colspan="3" class="td-bold">Totals</td>
         <td class="td-r">${pill(settle.totals.distributorDiff,'Distributor Owes You','You Owe Distributor',true)}</td>
         <td class="td-r">${pill(settle.totals.clientDiff,'You Owe Clients','Clients Owe You',false)}</td>
+        <td class="td-r mono ${settle.totals.floatBack>0.005?'kpi-neg':'td-dim'}">${settle.totals.floatBack>0.005?php(settle.totals.floatBack):'—'}</td>
       </tr></tfoot></table></div>`;
   }
   const tgl=(flag,a,label)=>`<button type="button" class="lt-btn${flag?' active':''}" data-a="${a}">${flag?'▾':'▸'} ${label}</button>`;
