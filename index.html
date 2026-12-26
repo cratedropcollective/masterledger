@@ -1721,17 +1721,29 @@ function renderMoneyFlow(x) {
   const table=(ths,rows)=>`<div class="tbl-wrap"><table class="item-tbl mf-tbl"><thead><tr>${ths}</tr></thead><tbody>${rows}</tbody></table></div>`;
 
   const returned=Math.max(0,x.F-x.fNow), theirDP=x.Rg-returned, net=x.DRtot-x.SMtot;
-  let flow=main(1,'Clients pay DPs · you send DPs to the distributor',x.paidC,x.Dc+x.Kf+x.Kp,x.B1)
-    +sub('DP sent for client orders',0,x.Dc)+sub('DP for store stock, paid with floating capital',0,x.Kf)+sub('DP for store stock, paid from your own pocket',0,x.Kp)
-    +note(`Floating capital generated: ${php(x.paidC)} client DPs − ${php(x.Dc)} sent for their orders = <strong>${sg(x.paidC-x.Dc)}</strong>`)
+  /* Detail lines: signed amounts in their own column, so each column adds up to the bold step total above it. */
+  const item=(label,v,isOut)=>Math.abs(v)>0.005?`<tr class="mf-sub"><td>${label}</td><td class="td-r mono">${isOut?'':sg(v)}</td><td class="td-r mono">${isOut?sg(v):''}</td><td></td><td></td></tr>`:'';
+  const tag=t=>`<span class="pill pill-ok" style="margin-right:6px">${t}</span>`;
+  const storeBack=x.Kback+x.KbackP, other=x.DRtot-(theirDP+storeBack-x.unCost);
+  const flow=main(1,'Downpayments (DPs)',x.paidC,x.Dc+x.Kf+x.Kp,x.B1)
+    +item('Received: DPs from clients',x.paidC)
+    +item('Sent to distributor: for client orders',x.Dc,true)
+    +item('Sent to distributor: for store stock, using floating capital',x.Kf,true)
+    +item('Sent to distributor: for store stock, from your own pocket',x.Kp,true)
     +main(2,'Allocation is known: refunds',x.DRtot,x.Rg,x.B2)
-    +(theirDP>=-0.005?sub('Refund: clients’ DPs returned by the distributor',0,theirDP)+sub('<strong>Refund: floating capital going back to clients</strong>',0,returned):'')
-    +main(3,'Stock arrives: you pay the distributor’s balance',0,x.SMtot,x.B3)
-    +sub('for client orders',0,x.SMc)+sub('for store stock paid with floating capital',0,x.SMf)+sub('for store stock paid from your own pocket',0,x.SMp)
-    +note(`Distributor, steps 2 and 3 together: <strong>${net>=0?'gives you back '+php(net):'you pay '+php(-net)}</strong>`)
-    +main(4,'Clients pay their balance at pickup',x.balances,0,x.B4);
-  let h=head('Money In &amp; Out','Step by step · running cash balance · indented lines break down the step above')
-    +table('<th>Step</th><th class="r">Money in</th><th class="r">Money out</th><th class="r">Cash balance after</th><th style="width:18%"></th>',flow);
+    +item(tag('A')+'From distributor: clients’ DPs on unfilled units',theirDP)
+    +item('From distributor: DPs on your unfilled store stock',storeBack)
+    +item(x.unCost>0?'Less: units it allocated that no order has yet':'Add back: orders assigned beyond its count',-x.unCost)
+    +item('Other distributor adjustments',other)
+    +item(tag('A')+'To clients: their DPs, passed on from the distributor',theirDP,true)
+    +item(tag('B')+'To clients: floating capital you were holding',returned,true)
+    +main(3,'Stock arrives: balance to distributor',0,x.SMtot,x.B3)
+    +item('For client orders',x.SMc,true)+item('For store stock, using floating capital',x.SMf,true)+item('For store stock, from your own pocket',x.SMp,true)
+    +main(4,'Pickup: balances from clients',x.balances,0,x.B4)
+    +item('Received: client balances',x.balances);
+  let h=head('Money In &amp; Out','Bold rows are step totals · lines under each add up to them')
+    +table('<th>Step</th><th class="r">Money in</th><th class="r">Money out</th><th class="r">Cash on hand after</th><th style="width:18%"></th>',flow);
+  h+=`<div class="eq-rule">${net>=0?`Distributor, net of steps 2 and 3: ${php(x.DRtot)} − ${php(x.SMtot)} = <strong>${php(net)} back to you</strong>.`:`Distributor, net of steps 2 and 3: <strong>you pay ${php(-net)}</strong>.`}${theirDP>0.005&&returned>0.005?` <strong>A</strong> only passes through you, and <strong>B</strong> is client money you collected in step 1.`:''}</div>`;
   if(x.cashNeed>0.005) h+=`<div class="eq-rule"><strong>Lowest point: ${php(x.cashNeed)} short after step ${x.troughStep}.</strong> Have that much extra cash ready.</div>`;
 
   const line=(cls,label,v,what)=>`<tr class="${cls}"><td>${label}</td><td class="td-r mono">${sg(v)}</td><td class="td-r mono td-dim">${x.F>0.005?Math.round(v/x.F*100)+'%':'—'}</td><td class="td-dim">${what}</td></tr>`;
